@@ -1,0 +1,19 @@
+name: batteryenv
+channels:
+  - defaults
+dependencies:
+  - pip
+  - joblib
+  - matplotlib
+  - numpy
+  - xgboost
+  - pandas
+  - scipy
+  - scikit-learn
+  - ipykernel
+  - tensorboard
+  - tensorflow
+  - pip:
+    - h5py==2.10.0
+    - numpy==1.19.5
+prefix: /opt/anaconda3/envs/batteryenv

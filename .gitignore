@@ -1,0 +1,11 @@
+**/*.pyc
+dendrite.ipynb
+results_table_fixed.csv
+best_et.pkl
+best_rf.pkl
+best_xgb.pkl
+df_eval.pkl
+logs/
+remaining_capacity_prediction
+best_voting.pkl
+scaler.pkl
