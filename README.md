@@ -1,68 +1,84 @@
-# Experiments with the NASA Li-ion battery dataset
+# EV Battery Health Prediction
 
+End-to-end machine learning pipeline on the [NASA Li-ion Battery Dataset](https://ti.arc.nasa.gov/tech/dash/groups/pcoe/prognostic-data-repository/#battery) to predict **battery State of Health (remaining capacity in Ah)** and **forecast future voltage discharge curves** using ensemble learning and a Seq2Seq LSTM.
 
-This is a repository for two mini machine learning projects using publically available battery data published by NASA at https://ti.arc.nasa.gov/tech/dash/groups/pcoe/prognostic-data-repository/#battery. Jump to the following sections to learn more:
+* **Test Performance:** `0.0160 Ah` RMSE using a weighted voting ensemble (`Random Forest` + `Extra Trees` + `XGBoost`)
+* **Stack:** Python, scikit-learn, XGBoost, Keras/TensorFlow, pandas, NumPy, Conda
 
-1. [Predicting remaining capacity of Li-ion batteries](#1-predicting-remaining-capacity-of-li-ion-batteries)
+---
 
-2. [Predicting future discharging curves from past data](#2-predicting-future-discharging-curves-from-past-data)
+## Key Components
 
-## 1. Predicting remaining capacity of Li-ion batteries
+### 1. Remaining Capacity Prediction (State of Health)
+Predicts remaining battery capacity (`Ah`) from discharge-cycle voltage and temperature profiles across 11 NASA Li-ion cells (rated 2 Ah, discharged at 2A across 24°C and 4°C ambient conditions).
 
-This mini-project aims to develop a traditional machine learning model using scikit-learn to predict the current state of health (SoH) of a lithium ion battery, using voltage and temperature profiles from discharging cycles. In particular, we aim to predict the battery's remaining capacity in Ah, given data from any cycle. Our final model is a weighted voting ensemble incorporating random forest, extra trees, and XGBoost regressors, achieving a root mean squared error of 0.0160Ah on the test set.
+* **Feature Engineering (`feature_extraction.ipynb`):** Extracted 5 discharge-cycle features (time to max temperature, max temperature, rate of temperature rise, time to drop below 3V, initial voltage slope). Feature importance showed **time to drop below 3V (75%)** and **time to max temperature (24%)** dominate predictions.
+* **Data Prep & Modeling (`model_building.ipynb`):** Filtered anomalies with Isolation Forest, applied a stratified `60:20:20` train/validation/test split by battery cycle count, and benchmarked 8 regressors using 5-fold CV (RMSE).
+* **Final Ensemble:** Tuned **Random Forest**, **Extra Trees**, and **XGBoost**, then combined them into an optimized weighted voting regressor (`best_voting.pkl`).
 
-### Try it out!
+| Metric | Result |
+|---|---|
+| Dataset Size | ~1,000 discharge cycles |
+| Validation Strategy | Stratified 60:20:20 split + 5-fold CV |
+| Final Model | Weighted Voting Ensemble (RF + Extra Trees + XGBoost) |
+| **Test RMSE** | **0.0160 Ah** (consistent with train/val — low overfitting) |
 
-- Create a new conda environment using ```conda env create -f environment.yml```. The first line of the ```.yml``` file sets the new environment's name (```batteryenv``` by default). Activate the new environment using ```conda activate batteryenv```.
-- Run ```model_building.ipynb``` to generate the ensemble voting regressor ```best_voting.pkl``` and the scaler ```scaler.pkl```locally.
-- Run ```python make_prediction.py``` to randomly select a battery and cycle number, plot the associated voltage and temperature curves, and use our trained model to predict the capacity.
+![Battery #5 Discharging Voltage](Image/voltage_B0005.png?raw=true)
+![Battery #5 Discharging Temperature](Image/temp_B0005.png?raw=true)
 
-### Feature extraction (feature_extraction.ipynb)
+**Predicted vs. Actual Capacity (`evaluation.ipynb`)**
+![Battery #5 Results](Image/result_B0005.png?raw=true)
+![Battery #7 Results](Image/result_B0007.png?raw=true)
+![Battery #55 Results](Image/result_B0055.png?raw=true)
+![Battery #56 Results](Image/result_B0056.png?raw=true)
 
-The experimental data consists of groups of experiments performed on Li-ion batteries with a rated capacity of 2Ah. In particular, batteries 5, 6, 7, and 18 were repeatedly charged to 4V and discharged at an ambient temperature of 24C, with a constant discharge current of 2A. The experiments on batteries 49, 50, 51, 53, 54, 55, and 56 were carried out at a temperature of 4C, using the same discharge current. The remaining capacities at each cycle were also recorded, in addition to the voltage and temperature profiles. We plot the voltage and temperature discharge profiles of battery #5 as an example below, for various cycle numbers:
+---
 
-![Figure 1](Image/voltage_B0005.png?raw=true "Figure 1: Discharging voltage profile of a typical battery at various cycle numbers")
-![Figure 2](Image/temp_B0005.png?raw=true "Figure 2: Discharging temperature profile of a typical battery at various cycle numbers")
+### 2. Future Discharging Curve Forecasting (Seq2Seq LSTM)
+Sequence-to-sequence LSTM built in Keras that forecasts the next **50 discharge voltage curves** given **10 historical cycles** (trained on batteries B0005, B0006, and B0007).
 
-We then extracted the following features from each cycle:
-1.	Time taken for the discharging temperature to reach its maximum value
-2.	Maximum temperature reached during discharge
-3.	Average rate of temperature increase during discharge, as measured by (maximum temperature - initial temperature)/time taken
-4.	Time for the measured voltage to drop below 3V
-5.	Initial slope of the measured voltage
+![Actual vs Predicted Discharging Curves](Image/weights_1_dim230.png?raw=true)
 
-Initially we considered extracting features from the charging cycles as well; however the data was quite irregular and we determined that the effect on the final model could be ignored. A baseline random forest model indicates that the most important features are #4 (75% importance) and #1 (24% importance). Interestingly, the explicit dependence of ambient temperature of the experiment seems to be negligible.
+---
 
-### Model building (model_building.ipynb)
+## Quick Start
 
-After removing anomalies using isolation forest methods, we split the data (~1000 data points) into training, validation, and test sets in a 60:20:20 ratio. Each set was stratified according to the amount of cycle data available per battery. We then tried baseline models on default hyperparameters (random forest, extra trees, linear regression, elastic net regression, LGBM, XGBoost, SVM, and k-NN) using 5-fold cross validation on the train set and with RMSE as the evaluation metric. Further to this we selected the best three models - random forest, extra trees, and XGBoost - and performed hyperparameter tuning for each, evaluating the tuned models on the validation set to check for overfitting. Finally we combined the three tuned models into a voting ensemble, whose weights were optimized, and evaluated its performance on the test set.
+Core libraries: Python, scikit-learn, XGBoost, Keras/TensorFlow, pandas, NumPy. Dependencies are defined in `environment.yml` (Conda).
 
-### Results (evaluation.ipynb)
+```bash
+# 1. Create and activate environment
+conda env create -f environment.yml
+conda activate batteryenv
 
-As our test set was stratified to include test examples of cycles from every battery, we can plot the actual measured capacities for each battery against our final model's predicted values for the chosen test examples. The results for a few selected batteries, and the associated errors, are shown below:
+# 2. Train the ensemble (generates best_voting.pkl and scaler.pkl)
+# Run model_building.ipynb
 
-![Figure 3](Image/result_B0005.png?raw=true "Figure 3: Battery #5 predicted vs. actual capacities")
-![Figure 4](Image/result_B0007.png?raw=true "Figure 4: Battery #7 predicted vs. actual capacities")
-![Figure 5](Image/result_B0055.png?raw=true "Figure 5: Battery #55 predicted vs. actual capacities")
-![Figure 6](Image/result_B0056.png?raw=true "Figure 6: Battery #56 predicted vs. actual capacities")
+# 3. Predict capacity for a random battery/cycle
+python make_prediction.py
 
-The overall RMSE achieved on the test set of 0.0160Ah is comparable to the error on the validation and training sets, which suggests that an appropriate amount of regularization has been applied to prevent overfitting.
+# 4. Forecast discharge curves
+cd discharge_curve_prediction
+python display_results.py -b 1 -s 90
+```
 
-## 2. Predicting future discharging curves from past data
+`display_results.py` arguments: `-b` battery index `0`–`2` (B0005, B0006, B0007), `-s` starting cycle `0`–`107`.
 
-In this mini-project, we train a sequence-to-sequence LSTM network in Keras to predict voltage discharging curves for the next 50 cycles, given 10 cycles' worth of data. The raw data consists of the voltage discharging curves from batteries 5, 6, and 7.
+## Repository Structure
 
-### Try it out!
-
-- Create a new conda environment using ```conda env create -f environment.yml```. The first line of the ```.yml``` file sets the new environment's name (```batteryenv``` by default). Activate the new environment using ```conda activate batteryenv```.
-- Change the current directory using ```cd discharge_curve_prediction```.
-- Run ```python display_results.py -b <battery_number> -s <starting_cycle>``` to use our trained model to make predictions and visualise them. 
-  - ```<battery_number>``` is an integer from ```0``` to ```2```, inclusive (```0``` indicates battery B0005, ```1``` indicates battery B0006, and ```2``` indicates battery B0007).
-  - ```<starting_cycle>``` is an integer from ```0``` to ```107```, inclusive. This refers to the first cycle from which data will be sampled.
-  - For example, running ```python display_results.py -b 1 -s 90``` will produce the following plots (note that only a subset of the green curves are shown):
-
-![Figure 7](Image/weights_1_dim230.png?raw=true "Figure 7: Actual vs. predicted discharging curves")
+```text
+EV-Battery-Health-Prediction/
+├── feature_extraction.ipynb   # Discharge-cycle feature engineering
+├── model_building.ipynb       # Benchmarking, tuning, voting ensemble
+├── evaluation.ipynb           # Test-set evaluation and plots
+├── make_prediction.py         # Capacity prediction demo
+├── discharge_curve_prediction/ # Seq2Seq LSTM curve forecasting
+├── modules/                   # Shared helper modules
+├── Data/                      # NASA battery dataset
+├── processed_csv/             # Processed cycle data
+├── Image/                     # Result figures
+└── environment.yml            # Conda environment
+```
 
 ## Citation
 
-B. Saha and K. Goebel (2007). "Battery Data Set", NASA Ames Prognostics Data Repository (http://ti.arc.nasa.gov/project/prognostic-data-repository), NASA Ames Research Center, Moffett Field, CA
+B. Saha and K. Goebel (2007). "Battery Data Set", NASA Ames Prognostics Data Repository, NASA Ames Research Center, Moffett Field, CA.
